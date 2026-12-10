@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ashweeps/connecta-chat-empresarial/app-go/internal/handlers"
+	"github.com/ashweeps/connecta-chat-empresarial/app-go/internal/models"
 	"github.com/ashweeps/connecta-chat-empresarial/app-go/internal/services"
 )
 
@@ -47,6 +48,8 @@ func mostrarBienvenida(ip string, puerto string) {
 	fmt.Println("[INFO] Protocolo: HTTP")
 	fmt.Println("[INFO] Estado: ACTIVO")
 	fmt.Println("[INFO] Inicio:", time.Now().Format("02/01/2006 - 15:04:05"))
+	fmt.Println(verde + "[OK] Modulo de metricas habilitado" + blanco)
+	fmt.Println("[INFO] Archivo: data/metricas.json")
 	fmt.Println(azul + "---------------------------------------" + blanco)
 	fmt.Println(amarillo + "[ESPERANDO] Conexiones de usuarios..." + blanco)
 }
@@ -91,12 +94,10 @@ func main() {
 	}
 
 	// Servicio de usuarios con almacenamiento JSON.
-	// Recupera los usuarios existentes al iniciar el servidor.
 	usuarioService, err := services.NewUsuarioServiceConArchivo(
 		"data/usuarios.json",
 	)
 
-	// Controlar errores al recuperar los usuarios.
 	if err != nil {
 		log.Fatalf("Error al recuperar usuarios: %v", err)
 	}
@@ -105,22 +106,33 @@ func main() {
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioService)
 
 	// Servicio de mensajeria con almacenamiento JSON.
-	// Recupera los mensajes guardados anteriormente.
 	chatService, err := services.NewChatServiceConArchivo(
 		usuarioService,
 		"data/mensajes.json",
 	)
 
-	// Controlar errores al recuperar los mensajes.
 	if err != nil {
 		log.Fatalf("Error al recuperar mensajes: %v", err)
 	}
 
 	// Crear el controlador de mensajeria.
-	// Se incluye usuarioService para validar las sesiones.
 	chatHandler := handlers.NewChatHandler(
 		chatService,
 		usuarioService,
+	)
+
+	// Servicio de metricas con almacenamiento persistente.
+	metricasService, err := services.NewMetricasServiceConArchivo(
+		"data/metricas.json",
+	)
+
+	if err != nil {
+		log.Fatalf("Error al recuperar metricas: %v", err)
+	}
+
+	// Crear el middleware de metricas.
+	metricasMiddleware := handlers.NewMetricasMiddleware(
+		metricasService,
 	)
 
 	// Configurar las rutas HTTP.
@@ -130,18 +142,71 @@ func main() {
 	mux.HandleFunc("/salud", verificarServidor(estado))
 
 	// Rutas de usuarios.
-	mux.HandleFunc("/usuarios/registrar", usuarioHandler.Registrar)
-	mux.HandleFunc("/usuarios", usuarioHandler.Listar)
-	mux.HandleFunc("/usuarios/buscar", usuarioHandler.Buscar)
+	mux.HandleFunc(
+		"/usuarios/registrar",
+		metricasMiddleware.Medir(
+			models.OperacionRegistro,
+			usuarioHandler.Registrar,
+		),
+	)
+
+	mux.HandleFunc(
+		"/usuarios",
+		metricasMiddleware.Medir(
+			models.OperacionUsuarios,
+			usuarioHandler.Listar,
+		),
+	)
+
+	mux.HandleFunc(
+		"/usuarios/buscar",
+		metricasMiddleware.Medir(
+			models.OperacionUsuarios,
+			usuarioHandler.Buscar,
+		),
+	)
 
 	// Rutas de sesiones.
-	mux.HandleFunc("/usuarios/iniciar-sesion", usuarioHandler.IniciarSesion)
-	mux.HandleFunc("/usuarios/cerrar-sesion", usuarioHandler.CerrarSesion)
+	mux.HandleFunc(
+		"/usuarios/iniciar-sesion",
+		metricasMiddleware.Medir(
+			models.OperacionLogin,
+			usuarioHandler.IniciarSesion,
+		),
+	)
+
+	mux.HandleFunc(
+		"/usuarios/cerrar-sesion",
+		metricasMiddleware.Medir(
+			models.OperacionLogout,
+			usuarioHandler.CerrarSesion,
+		),
+	)
 
 	// Rutas de mensajeria.
-	mux.HandleFunc("/mensajes/enviar", chatHandler.Enviar)
-	mux.HandleFunc("/mensajes/recibir", chatHandler.Recibir)
-	mux.HandleFunc("/mensajes/historial", chatHandler.Historial)
+	mux.HandleFunc(
+		"/mensajes/enviar",
+		metricasMiddleware.Medir(
+			models.OperacionMensaje,
+			chatHandler.Enviar,
+		),
+	)
+
+	mux.HandleFunc(
+		"/mensajes/recibir",
+		metricasMiddleware.Medir(
+			models.OperacionRecibir,
+			chatHandler.Recibir,
+		),
+	)
+
+	mux.HandleFunc(
+		"/mensajes/historial",
+		metricasMiddleware.Medir(
+			models.OperacionHistoria,
+			chatHandler.Historial,
+		),
+	)
 
 	// Iniciar servidor.
 	direccion := *ip + ":" + *puerto

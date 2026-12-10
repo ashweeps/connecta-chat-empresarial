@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -20,33 +22,117 @@ func NewUsuarioHandler(servicio *services.UsuarioService) *UsuarioHandler {
 }
 
 // ResponderJSON envia una respuesta en formato JSON.
-func ResponderJSON(w http.ResponseWriter, codigo int, datos interface{}) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+func ResponderJSON(
+	w http.ResponseWriter,
+	codigo int,
+	datos interface{},
+) {
+	w.Header().Set(
+		"Content-Type",
+		"application/json; charset=utf-8",
+	)
+
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(codigo)
-	_ = json.NewEncoder(w).Encode(datos)
+
+	if err := json.NewEncoder(w).Encode(datos); err != nil {
+		log.Println("[ERROR] No se pudo enviar la respuesta JSON")
+	}
 }
 
-// autenticar comprueba que la solicitud tenga una sesion valida.
+// responderError convierte los errores del servicio
+// en respuestas HTTP controladas.
+func (h *UsuarioHandler) responderError(
+	w http.ResponseWriter,
+	err error,
+) {
+	codigo := http.StatusInternalServerError
+	mensaje := "Ocurrio un error interno del servidor"
+
+	switch {
+
+	case errors.Is(err, services.ErrNombreVacio):
+		codigo = http.StatusBadRequest
+		mensaje = "El nombre no puede estar vacio"
+
+	case errors.Is(err, services.ErrPasswordCorto):
+		codigo = http.StatusBadRequest
+		mensaje = "La contraseña debe tener al menos 12 caracteres"
+
+	case errors.Is(err, services.ErrCredencialesInvalidas):
+		codigo = http.StatusUnauthorized
+		mensaje = "Credenciales incorrectas"
+
+	case errors.Is(err, services.ErrCuentaSinPassword):
+		codigo = http.StatusUnauthorized
+		mensaje = "Credenciales incorrectas"
+
+	case errors.Is(err, services.ErrUsuarioInexistente):
+		codigo = http.StatusNotFound
+		mensaje = "Usuario no encontrado"
+
+	case errors.Is(err, services.ErrSesionActiva):
+		codigo = http.StatusConflict
+		mensaje = "El usuario ya tiene una sesion activa"
+
+	case errors.Is(err, services.ErrAutenticacionNoDisponible):
+		codigo = http.StatusServiceUnavailable
+		mensaje = "Servicio de autenticacion temporalmente no disponible"
+
+	case errors.Is(err, services.ErrRespuestaAutenticacion):
+		codigo = http.StatusBadGateway
+		mensaje = "Respuesta invalida del servicio de autenticacion"
+
+	case errors.Is(err, services.ErrPersistencia):
+		codigo = http.StatusInternalServerError
+		mensaje = "No se pudo almacenar la informacion"
+	}
+
+	if codigo >= 500 {
+		log.Printf("[ERROR] Operacion de usuarios: HTTP %d", codigo)
+	}
+
+	ResponderJSON(
+		w,
+		codigo,
+		map[string]string{"error": mensaje},
+	)
+}
+
+// autenticar comprueba que la solicitud tenga
+// una sesion valida.
 func (h *UsuarioHandler) autenticar(
 	w http.ResponseWriter,
 	r *http.Request,
 ) (int, bool) {
 
-	autorizacion := strings.Fields(r.Header.Get("Authorization"))
+	autorizacion := strings.Fields(
+		r.Header.Get("Authorization"),
+	)
 
 	if len(autorizacion) != 2 ||
 		!strings.EqualFold(autorizacion[0], "Bearer") {
 
-		ResponderJSON(w, http.StatusUnauthorized,
-			map[string]string{"error": "Sesion requerida"})
+		ResponderJSON(
+			w,
+			http.StatusUnauthorized,
+			map[string]string{"error": "Sesion requerida"},
+		)
+
 		return 0, false
 	}
 
-	usuarioID, err := h.servicio.ValidarToken(autorizacion[1])
+	usuarioID, err := h.servicio.ValidarToken(
+		autorizacion[1],
+	)
+
 	if err != nil {
-		ResponderJSON(w, http.StatusUnauthorized,
-			map[string]string{"error": "Sesion invalida"})
+		ResponderJSON(
+			w,
+			http.StatusUnauthorized,
+			map[string]string{"error": "Sesion invalida"},
+		)
+
 		return 0, false
 	}
 
@@ -54,10 +140,16 @@ func (h *UsuarioHandler) autenticar(
 }
 
 // Registrar permite crear usuarios mediante POST.
-func (h *UsuarioHandler) Registrar(w http.ResponseWriter, r *http.Request) {
+func (h *UsuarioHandler) Registrar(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 	if r.Method != http.MethodPost {
-		ResponderJSON(w, http.StatusMethodNotAllowed,
-			map[string]string{"error": "Metodo no permitido"})
+		ResponderJSON(
+			w,
+			http.StatusMethodNotAllowed,
+			map[string]string{"error": "Metodo no permitido"},
+		)
 		return
 	}
 
@@ -66,15 +158,28 @@ func (h *UsuarioHandler) Registrar(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&solicitud); err != nil {
-		ResponderJSON(w, http.StatusBadRequest,
-			map[string]string{"error": "JSON incorrecto"})
+	if err := json.NewDecoder(
+		r.Body,
+	).Decode(&solicitud); err != nil {
+
+		ResponderJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{"error": "JSON incorrecto"},
+		)
 		return
 	}
 
-	if solicitud.Nombre == "" || solicitud.Password == "" {
-		ResponderJSON(w, http.StatusBadRequest,
-			map[string]string{"error": "Nombre y contraseña son obligatorios"})
+	if strings.TrimSpace(solicitud.Nombre) == "" ||
+		solicitud.Password == "" {
+
+		ResponderJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{
+				"error": "Nombre y contraseña son obligatorios",
+			},
+		)
 		return
 	}
 
@@ -82,9 +187,9 @@ func (h *UsuarioHandler) Registrar(w http.ResponseWriter, r *http.Request) {
 		solicitud.Nombre,
 		solicitud.Password,
 	)
+
 	if err != nil {
-		ResponderJSON(w, http.StatusBadRequest,
-			map[string]string{"error": err.Error()})
+		h.responderError(w, err)
 		return
 	}
 
@@ -95,11 +200,18 @@ func (h *UsuarioHandler) Registrar(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Listar permite consultar usuarios solo con sesion valida.
-func (h *UsuarioHandler) Listar(w http.ResponseWriter, r *http.Request) {
+// Listar permite consultar usuarios solo
+// con una sesion valida.
+func (h *UsuarioHandler) Listar(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 	if r.Method != http.MethodGet {
-		ResponderJSON(w, http.StatusMethodNotAllowed,
-			map[string]string{"error": "Metodo no permitido"})
+		ResponderJSON(
+			w,
+			http.StatusMethodNotAllowed,
+			map[string]string{"error": "Metodo no permitido"},
+		)
 		return
 	}
 
@@ -108,7 +220,12 @@ func (h *UsuarioHandler) Listar(w http.ResponseWriter, r *http.Request) {
 	}
 
 	usuarios := h.servicio.ListarUsuarios()
-	lista := make([]map[string]interface{}, 0, len(usuarios))
+
+	lista := make(
+		[]map[string]interface{},
+		0,
+		len(usuarios),
+	)
 
 	for _, usuario := range usuarios {
 		lista = append(lista, map[string]interface{}{
@@ -121,11 +238,18 @@ func (h *UsuarioHandler) Listar(w http.ResponseWriter, r *http.Request) {
 	ResponderJSON(w, http.StatusOK, lista)
 }
 
-// Buscar permite consultar un usuario por ID con sesion valida.
-func (h *UsuarioHandler) Buscar(w http.ResponseWriter, r *http.Request) {
+// Buscar permite consultar un usuario por ID
+// utilizando una sesion valida.
+func (h *UsuarioHandler) Buscar(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 	if r.Method != http.MethodGet {
-		ResponderJSON(w, http.StatusMethodNotAllowed,
-			map[string]string{"error": "Metodo no permitido"})
+		ResponderJSON(
+			w,
+			http.StatusMethodNotAllowed,
+			map[string]string{"error": "Metodo no permitido"},
+		)
 		return
 	}
 
@@ -133,17 +257,23 @@ func (h *UsuarioHandler) Buscar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	id, err := strconv.Atoi(
+		r.URL.Query().Get("id"),
+	)
+
 	if err != nil || id <= 0 {
-		ResponderJSON(w, http.StatusBadRequest,
-			map[string]string{"error": "ID invalido"})
+		ResponderJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{"error": "ID invalido"},
+		)
 		return
 	}
 
 	usuario, err := h.servicio.BuscarUsuario(id)
+
 	if err != nil {
-		ResponderJSON(w, http.StatusNotFound,
-			map[string]string{"error": "Usuario no encontrado"})
+		h.responderError(w, err)
 		return
 	}
 
@@ -154,12 +284,18 @@ func (h *UsuarioHandler) Buscar(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// IniciarSesion autentica mediante el servicio de usuarios,
-// que verifica las credenciales con FastAPI.
-func (h *UsuarioHandler) IniciarSesion(w http.ResponseWriter, r *http.Request) {
+// IniciarSesion autentica al usuario mediante
+// el servicio integrado con FastAPI.
+func (h *UsuarioHandler) IniciarSesion(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 	if r.Method != http.MethodPost {
-		ResponderJSON(w, http.StatusMethodNotAllowed,
-			map[string]string{"error": "Metodo no permitido"})
+		ResponderJSON(
+			w,
+			http.StatusMethodNotAllowed,
+			map[string]string{"error": "Metodo no permitido"},
+		)
 		return
 	}
 
@@ -168,15 +304,26 @@ func (h *UsuarioHandler) IniciarSesion(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&solicitud); err != nil {
-		ResponderJSON(w, http.StatusBadRequest,
-			map[string]string{"error": "JSON incorrecto"})
+	if err := json.NewDecoder(
+		r.Body,
+	).Decode(&solicitud); err != nil {
+
+		ResponderJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{"error": "JSON incorrecto"},
+		)
 		return
 	}
 
 	if solicitud.ID <= 0 || solicitud.Password == "" {
-		ResponderJSON(w, http.StatusBadRequest,
-			map[string]string{"error": "ID y contraseña son obligatorios"})
+		ResponderJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{
+				"error": "ID y contraseña son obligatorios",
+			},
+		)
 		return
 	}
 
@@ -184,21 +331,29 @@ func (h *UsuarioHandler) IniciarSesion(w http.ResponseWriter, r *http.Request) {
 		solicitud.ID,
 		solicitud.Password,
 	)
+
 	if err != nil {
-		ResponderJSON(w, http.StatusUnauthorized,
-			map[string]string{
-				"error": "No se pudo iniciar sesion: credenciales incorrectas o sesion activa",
-			})
+		h.responderError(w, err)
 		return
 	}
 
 	// Crear token para la sesion autenticada.
-	token, err := h.servicio.CrearToken(usuario.ObtenerID())
-	if err != nil {
-		_, _ = h.servicio.CerrarSesion(usuario.ObtenerID())
+	token, err := h.servicio.CrearToken(
+		usuario.ObtenerID(),
+	)
 
-		ResponderJSON(w, http.StatusInternalServerError,
-			map[string]string{"error": "No se pudo crear la sesion segura"})
+	if err != nil {
+		_, _ = h.servicio.CerrarSesion(
+			usuario.ObtenerID(),
+		)
+
+		ResponderJSON(
+			w,
+			http.StatusInternalServerError,
+			map[string]string{
+				"error": "No se pudo crear la sesion segura",
+			},
+		)
 		return
 	}
 
@@ -212,14 +367,21 @@ func (h *UsuarioHandler) IniciarSesion(w http.ResponseWriter, r *http.Request) {
 }
 
 // CerrarSesion finaliza la sesion autenticada.
-func (h *UsuarioHandler) CerrarSesion(w http.ResponseWriter, r *http.Request) {
+func (h *UsuarioHandler) CerrarSesion(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 	if r.Method != http.MethodPost {
-		ResponderJSON(w, http.StatusMethodNotAllowed,
-			map[string]string{"error": "Metodo no permitido"})
+		ResponderJSON(
+			w,
+			http.StatusMethodNotAllowed,
+			map[string]string{"error": "Metodo no permitido"},
+		)
 		return
 	}
 
 	usuarioID, valido := h.autenticar(w, r)
+
 	if !valido {
 		return
 	}
@@ -228,28 +390,42 @@ func (h *UsuarioHandler) CerrarSesion(w http.ResponseWriter, r *http.Request) {
 		ID int `json:"id"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&solicitud); err != nil {
-		ResponderJSON(w, http.StatusBadRequest,
-			map[string]string{"error": "JSON incorrecto"})
+	if err := json.NewDecoder(
+		r.Body,
+	).Decode(&solicitud); err != nil {
+
+		ResponderJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{"error": "JSON incorrecto"},
+		)
 		return
 	}
 
 	if solicitud.ID <= 0 {
-		ResponderJSON(w, http.StatusBadRequest,
-			map[string]string{"error": "ID invalido"})
+		ResponderJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{"error": "ID invalido"},
+		)
 		return
 	}
 
 	if solicitud.ID != usuarioID {
-		ResponderJSON(w, http.StatusForbidden,
-			map[string]string{"error": "No tienes permiso para cerrar esta sesion"})
+		ResponderJSON(
+			w,
+			http.StatusForbidden,
+			map[string]string{
+				"error": "No tienes permiso para cerrar esta sesion",
+			},
+		)
 		return
 	}
 
 	usuario, err := h.servicio.CerrarSesion(usuarioID)
+
 	if err != nil {
-		ResponderJSON(w, http.StatusBadRequest,
-			map[string]string{"error": err.Error()})
+		h.responderError(w, err)
 		return
 	}
 

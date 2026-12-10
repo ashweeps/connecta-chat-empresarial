@@ -112,27 +112,46 @@ func (c *Cliente) ejecutarSolicitud(
 	return respuesta, nil
 }
 
-// ListarUsuarios consulta los usuarios con una sesion valida.
-func (c *Cliente) ListarUsuarios() error {
+// ObtenerUsuarios consulta los usuarios registrados
+// y devuelve los datos obtenidos del servidor.
+func (c *Cliente) ObtenerUsuarios() ([]Usuario, error) {
 	respuesta, err := c.ejecutarSolicitud(
 		http.MethodGet,
 		"/usuarios",
 		nil,
 		true,
 	)
+
 	if err != nil {
-		return err
+		return nil, err
 	}
+
 	defer respuesta.Body.Close()
 
 	if respuesta.StatusCode != http.StatusOK {
-		return fmt.Errorf("error del servidor: %s", respuesta.Status)
+		return nil, fmt.Errorf(
+			"error del servidor: %s",
+			respuesta.Status,
+		)
 	}
 
 	var usuarios []Usuario
 
 	if err := json.NewDecoder(respuesta.Body).Decode(&usuarios); err != nil {
-		return fmt.Errorf("error al leer los usuarios: %w", err)
+		return nil, fmt.Errorf(
+			"error al leer los usuarios: %w", err,
+		)
+	}
+
+	return usuarios, nil
+}
+
+// ListarUsuarios muestra los usuarios registrados.
+func (c *Cliente) ListarUsuarios() error {
+	usuarios, err := c.ObtenerUsuarios()
+
+	if err != nil {
+		return err
 	}
 
 	if len(usuarios) == 0 {
@@ -143,11 +162,34 @@ func (c *Cliente) ListarUsuarios() error {
 	fmt.Println("\n--- USUARIOS REGISTRADOS ---")
 
 	for _, usuario := range usuarios {
-		fmt.Printf("ID: %d | Nombre: %s\n",
-			usuario.ID, usuario.Nombre)
+		fmt.Printf(
+			"ID: %d | Nombre: %s\n",
+			usuario.ID,
+			usuario.Nombre,
+		)
 	}
 
 	return nil
+}
+
+// ObtenerDestinatarios devuelve los usuarios
+// disponibles para iniciar una conversacion.
+func (c *Cliente) ObtenerDestinatarios() ([]Usuario, error) {
+	usuarios, err := c.ObtenerUsuarios()
+
+	if err != nil {
+		return nil, err
+	}
+
+	destinatarios := make([]Usuario, 0)
+
+	for _, usuario := range usuarios {
+		if usuario.ID != c.usuarioID {
+			destinatarios = append(destinatarios, usuario)
+		}
+	}
+
+	return destinatarios, nil
 }
 
 // RegistrarUsuario registra un usuario con contraseña.
