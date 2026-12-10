@@ -101,7 +101,12 @@ func main() {
 				"Ingrese una contraseña (minimo 12 caracteres): ",
 			)
 
-			password := leerTexto(lector)
+			password, err := leerPassword()
+
+			if err != nil {
+				fmt.Println("Error:", err)
+				continue
+			}
 
 			if len(password) < 12 {
 				fmt.Println(
@@ -136,7 +141,13 @@ func main() {
 			}
 
 			fmt.Print("Ingrese su contraseña: ")
-			password := leerTexto(lector)
+
+			password, err := leerPassword()
+
+			if err != nil {
+				fmt.Println("Error:", err)
+				continue
+			}
 
 			if password == "" {
 				fmt.Println(
