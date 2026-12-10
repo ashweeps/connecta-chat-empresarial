@@ -3,7 +3,7 @@ package services
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -17,10 +17,11 @@ type AutenticadorFastAPI struct {
 	cliente *http.Client
 }
 
-// NewAutenticadorFastAPI crea un autenticador
-// utilizando la configuracion del entorno.
+// NewAutenticadorFastAPI crea el autenticador.
 func NewAutenticadorFastAPI() *AutenticadorFastAPI {
-	url := os.Getenv("CONNECTA_AUTH_URL")
+	url := strings.TrimSpace(
+		os.Getenv("CONNECTA_AUTH_URL"),
+	)
 
 	if url == "" {
 		url = "http://127.0.0.1:8000"
@@ -34,39 +35,59 @@ func NewAutenticadorFastAPI() *AutenticadorFastAPI {
 	}
 }
 
-// GenerarHash solicita a FastAPI un hash Argon2id.
-func (a *AutenticadorFastAPI) GenerarHash(
-	password string,
-) (string, error) {
+// ejecutarSolicitud centraliza la comunicacion
+// HTTP con el servicio de autenticacion.
+func (a *AutenticadorFastAPI) ejecutarSolicitud(
+	ruta string,
+	datos map[string]string,
+) (*http.Response, error) {
 
-	datos, err := json.Marshal(map[string]string{
-		"password": password,
-	})
+	cuerpo, err := json.Marshal(datos)
 
 	if err != nil {
-		return "", errors.New(
-			"error al preparar credenciales",
+		return nil, fmt.Errorf(
+			"%w: no se pudo preparar la solicitud",
+			ErrRespuestaAutenticacion,
 		)
 	}
 
 	respuesta, err := a.cliente.Post(
-		a.url+"/auth/hash",
+		a.url+ruta,
 		"application/json",
-		bytes.NewReader(datos),
+		bytes.NewReader(cuerpo),
 	)
 
 	if err != nil {
-		return "", errors.New(
-			"servicio de autenticacion no disponible",
-		)
+		return nil, ErrAutenticacionNoDisponible
+	}
+
+	return respuesta, nil
+}
+
+// GenerarHash solicita un hash Argon2id a FastAPI.
+func (a *AutenticadorFastAPI) GenerarHash(
+	password string,
+) (string, error) {
+
+	respuesta, err := a.ejecutarSolicitud(
+		"/auth/hash",
+		map[string]string{
+			"password": password,
+		},
+	)
+
+	if err != nil {
+		return "", err
 	}
 
 	defer respuesta.Body.Close()
 
+	if respuesta.StatusCode >= 500 {
+		return "", ErrAutenticacionNoDisponible
+	}
+
 	if respuesta.StatusCode != http.StatusOK {
-		return "", errors.New(
-			"no se pudo proteger la contraseña",
-		)
+		return "", ErrRespuestaAutenticacion
 	}
 
 	var resultado struct {
@@ -76,82 +97,72 @@ func (a *AutenticadorFastAPI) GenerarHash(
 	if err := json.NewDecoder(
 		respuesta.Body,
 	).Decode(&resultado); err != nil {
-		return "", errors.New(
-			"respuesta de autenticacion invalida",
-		)
+		return "", ErrRespuestaAutenticacion
 	}
 
 	if !strings.HasPrefix(
-		resultado.PasswordHash, "$argon2id$",
+		resultado.PasswordHash,
+		"$argon2id$",
 	) {
-		return "", errors.New(
-			"hash de contraseña invalido",
-		)
+		return "", ErrRespuestaAutenticacion
 	}
 
 	return resultado.PasswordHash, nil
 }
 
-// VerificarPassword solicita a FastAPI verificar
-// una contraseña utilizando su hash almacenado.
+// VerificarPassword comprueba las credenciales
+// mediante el servicio FastAPI.
 func (a *AutenticadorFastAPI) VerificarPassword(
 	password, hash string,
 ) error {
 
-	datos, err := json.Marshal(map[string]string{
-		"password":      password,
-		"password_hash": hash,
-	})
-
-	if err != nil {
-		return errors.New(
-			"error al preparar credenciales",
-		)
-	}
-
-	respuesta, err := a.cliente.Post(
-		a.url+"/auth/verificar",
-		"application/json",
-		bytes.NewReader(datos),
+	respuesta, err := a.ejecutarSolicitud(
+		"/auth/verificar",
+		map[string]string{
+			"password":      password,
+			"password_hash": hash,
+		},
 	)
 
 	if err != nil {
-		return errors.New(
-			"servicio de autenticacion no disponible",
-		)
+		return err
 	}
 
 	defer respuesta.Body.Close()
 
 	if respuesta.StatusCode == http.StatusUnauthorized {
-		return errors.New("credenciales incorrectas")
+		return ErrCredencialesInvalidas
+	}
+
+	if respuesta.StatusCode >= 500 {
+		return ErrAutenticacionNoDisponible
 	}
 
 	if respuesta.StatusCode != http.StatusOK {
-		return errors.New(
-			"error del servicio de autenticacion",
-		)
+		return ErrRespuestaAutenticacion
 	}
 
 	var resultado struct {
-		Valido bool `json:"valido"`
+		Valido *bool `json:"valido"`
 	}
 
 	if err := json.NewDecoder(
 		respuesta.Body,
 	).Decode(&resultado); err != nil {
-		return errors.New(
-			"respuesta de autenticacion invalida",
-		)
+		return ErrRespuestaAutenticacion
 	}
 
-	if !resultado.Valido {
-		return errors.New("credenciales incorrectas")
+	if resultado.Valido == nil {
+		return ErrRespuestaAutenticacion
+	}
+
+	if !*resultado.Valido {
+		return ErrCredencialesInvalidas
 	}
 
 	return nil
 }
 
-// Comprueba que AutenticadorFastAPI implemente
+// Comprueba que la estructura implemente
 // correctamente la interfaz Autenticador.
 var _ Autenticador = (*AutenticadorFastAPI)(nil)

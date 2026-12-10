@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -58,13 +59,11 @@ func (s *UsuarioService) RegistrarUsuario(
 	nombre = strings.TrimSpace(nombre)
 
 	if nombre == "" {
-		return nil, errors.New("el nombre no puede estar vacio")
+		return nil, ErrNombreVacio
 	}
 
 	if len(password) < 12 {
-		return nil, errors.New(
-			"la contraseña debe tener al menos 12 caracteres",
-		)
+		return nil, ErrPasswordCorto
 	}
 
 	// El autenticador genera el hash de la contraseña.
@@ -91,7 +90,7 @@ func (s *UsuarioService) RegistrarUsuario(
 	if err := s.guardarUsuariosBloqueados(); err != nil {
 		s.siguiente--
 		delete(s.usuarios, usuario.ObtenerID())
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", ErrPersistencia, err)
 	}
 
 	return usuario, nil
@@ -105,7 +104,7 @@ func (s *UsuarioService) BuscarUsuario(id int) (*models.Usuario, error) {
 	usuario, existe := s.usuarios[id]
 
 	if !existe {
-		return nil, errors.New("el usuario no existe")
+		return nil, ErrUsuarioInexistente
 	}
 
 	return usuario, nil
@@ -138,7 +137,7 @@ func (s *UsuarioService) IniciarSesion(
 
 	if !existe {
 		s.mu.Unlock()
-		return nil, errors.New("credenciales incorrectas")
+		return nil, ErrCredencialesInvalidas
 	}
 
 	hash := usuario.ObtenerPasswordHash()
@@ -146,9 +145,7 @@ func (s *UsuarioService) IniciarSesion(
 	s.mu.Unlock()
 
 	if hash == "" {
-		return nil, errors.New(
-			"la cuenta necesita configurar una contraseña",
-		)
+		return nil, ErrCuentaSinPassword
 	}
 
 	// Verificacion mediante la interfaz Autenticador.
@@ -169,13 +166,11 @@ func (s *UsuarioService) IniciarSesion(
 	}
 
 	if usuario.ObtenerPasswordHash() != hash {
-		return nil, errors.New("credenciales modificadas")
+		return nil, ErrCredencialesInvalidas
 	}
 
 	if usuario.EstaActivo() {
-		return nil, errors.New(
-			"el usuario ya tiene una sesion activa",
-		)
+		return nil, ErrSesionActiva
 	}
 
 	usuario.IniciarSesion()

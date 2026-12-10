@@ -3,7 +3,6 @@ package services
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 )
 
 // AutenticadorPrueba simula el comportamiento de
@@ -14,9 +13,7 @@ type AutenticadorPrueba struct{}
 // No debe utilizarse en la aplicacion de produccion.
 func (a *AutenticadorPrueba) GenerarHash(password string) (string, error) {
 	if len(password) < 12 {
-		return "", errors.New(
-			"la contraseña debe tener al menos 12 caracteres",
-		)
+		return "", ErrPasswordCorto
 	}
 
 	hash := sha256.Sum256([]byte(password))
@@ -30,11 +27,11 @@ func (a *AutenticadorPrueba) VerificarPassword(password, hash string) error {
 	hashCalculado, err := a.GenerarHash(password)
 
 	if err != nil {
-		return err
+		return ErrCredencialesInvalidas
 	}
 
 	if hashCalculado != hash {
-		return errors.New("credenciales incorrectas")
+		return ErrCredencialesInvalidas
 	}
 
 	return nil
