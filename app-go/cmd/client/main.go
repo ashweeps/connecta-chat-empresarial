@@ -8,6 +8,7 @@ import (
 	"strings"
 )
 
+// leerTexto obtiene el texto ingresado por el usuario.
 func leerTexto(lector *bufio.Reader) string {
 	texto, err := lector.ReadString('\n')
 
@@ -18,14 +19,45 @@ func leerTexto(lector *bufio.Reader) string {
 	return strings.TrimSpace(texto)
 }
 
+// leerNumero convierte la entrada del usuario
+// en un numero entero.
 func leerNumero(lector *bufio.Reader) (int, error) {
 	texto := leerTexto(lector)
 	return strconv.Atoi(texto)
 }
 
-func main() {
+// mostrarMenu presenta las opciones principales.
+func mostrarMenu(cliente *Cliente) {
+	fmt.Println("\n================================")
+	fmt.Println("       CONNECTA - CLIENTE GO")
+	fmt.Println("================================")
 
-	servidor := strings.TrimSpace(os.Getenv("CONNECTA_SERVER"))
+	if cliente.usuarioID > 0 && cliente.token != "" {
+		fmt.Printf(
+			"Sesion activa - Usuario ID: %d\n",
+			cliente.usuarioID,
+		)
+	} else {
+		fmt.Println("Estado: Sin iniciar sesion")
+	}
+
+	fmt.Println("--------------------------------")
+	fmt.Println("1. Registrar usuario")
+	fmt.Println("2. Iniciar sesion")
+	fmt.Println("3. Ver usuarios")
+	fmt.Println("4. Abrir conversacion")
+	fmt.Println("5. Consultar mensajes recibidos")
+	fmt.Println("6. Ver historial")
+	fmt.Println("7. Cerrar sesion")
+	fmt.Println("0. Salir")
+	fmt.Println("--------------------------------")
+	fmt.Print("Seleccione una opcion: ")
+}
+
+func main() {
+	servidor := strings.TrimSpace(
+		os.Getenv("CONNECTA_SERVER"),
+	)
 
 	if servidor == "" {
 		servidor = "http://localhost:8080"
@@ -43,19 +75,7 @@ func main() {
 	lector := bufio.NewReader(os.Stdin)
 
 	for {
-
-		fmt.Println("\n================================")
-		fmt.Println("       CONNECTA - CLIENTE GO")
-		fmt.Println("================================")
-		fmt.Println("1. Registrar usuario")
-		fmt.Println("2. Iniciar sesion")
-		fmt.Println("3. Ver usuarios")
-		fmt.Println("4. Enviar mensaje")
-		fmt.Println("5. Consultar mensajes")
-		fmt.Println("6. Ver historial")
-		fmt.Println("7. Cerrar sesion")
-		fmt.Println("0. Salir")
-		fmt.Print("Seleccione una opcion: ")
+		mostrarMenu(cliente)
 
 		opcion, err := leerNumero(lector)
 
@@ -68,33 +88,50 @@ func main() {
 
 		case 1:
 			fmt.Print("Ingrese el nombre del usuario: ")
-
 			nombre := leerTexto(lector)
 
 			if nombre == "" {
-				fmt.Println("Error: el nombre no puede estar vacio.")
+				fmt.Println(
+					"Error: el nombre no puede estar vacio.",
+				)
 				continue
 			}
 
-			fmt.Print("Ingrese una contraseña (minimo 12 caracteres): ")
+			fmt.Print(
+				"Ingrese una contraseña (minimo 12 caracteres): ",
+			)
+
 			password := leerTexto(lector)
 
 			if len(password) < 12 {
-				fmt.Println("Error: la contraseña debe tener al menos 12 caracteres.")
+				fmt.Println(
+					"Error: la contraseña debe tener al menos 12 caracteres.",
+				)
 				continue
 			}
 
-			if err := cliente.RegistrarUsuario(nombre, password); err != nil {
+			if err := cliente.RegistrarUsuario(
+				nombre,
+				password,
+			); err != nil {
 				fmt.Println("Error:", err)
 			}
 
 		case 2:
-			fmt.Print("Ingrese su ID de usuario: ")
+			if cliente.usuarioID > 0 && cliente.token != "" {
+				fmt.Println(
+					"Ya tiene una sesion activa. Cierre sesion primero.",
+				)
+				continue
+			}
 
+			fmt.Print("Ingrese su ID de usuario: ")
 			id, err := leerNumero(lector)
 
 			if err != nil || id <= 0 {
-				fmt.Println("Error: ingrese un ID numerico valido.")
+				fmt.Println(
+					"Error: ingrese un ID numerico valido.",
+				)
 				continue
 			}
 
@@ -102,11 +139,16 @@ func main() {
 			password := leerTexto(lector)
 
 			if password == "" {
-				fmt.Println("Error: la contraseña es obligatoria.")
+				fmt.Println(
+					"Error: la contraseña es obligatoria.",
+				)
 				continue
 			}
 
-			if err := cliente.IniciarSesion(id, password); err != nil {
+			if err := cliente.IniciarSesion(
+				id,
+				password,
+			); err != nil {
 				fmt.Println("Error:", err)
 			}
 
@@ -116,41 +158,19 @@ func main() {
 			}
 
 		case 4:
-			if cliente.usuarioID <= 0 || cliente.token == "" {
-				fmt.Println("Error: debe iniciar sesion antes de enviar mensajes.")
-				continue
-			}
-
-			fmt.Print("Ingrese el ID del destinatario: ")
-
-			destinatarioID, err := leerNumero(lector)
-
-			if err != nil || destinatarioID <= 0 {
-				fmt.Println("Error: ingrese un ID numerico valido.")
-				continue
-			}
-
-			if destinatarioID == cliente.usuarioID {
-				fmt.Println("Error: no puede enviarse mensajes a si mismo.")
-				continue
-			}
-
-			fmt.Print("Escriba su mensaje: ")
-
-			contenido := leerTexto(lector)
-
-			if contenido == "" {
-				fmt.Println("Error: el mensaje no puede estar vacio.")
-				continue
-			}
-
-			if err := cliente.EnviarMensaje(destinatarioID, contenido); err != nil {
+			// Seleccionar un destinatario y abrir
+			// su conversacion individual.
+			if err := cliente.SeleccionarConversacion(
+				lector,
+			); err != nil {
 				fmt.Println("Error:", err)
 			}
 
 		case 5:
 			if cliente.usuarioID <= 0 || cliente.token == "" {
-				fmt.Println("Error: debe iniciar sesion para consultar mensajes.")
+				fmt.Println(
+					"Error: debe iniciar sesion para consultar mensajes.",
+				)
 				continue
 			}
 
@@ -160,25 +180,35 @@ func main() {
 
 		case 6:
 			if cliente.usuarioID <= 0 || cliente.token == "" {
-				fmt.Println("Error: debe iniciar sesion para consultar el historial.")
+				fmt.Println(
+					"Error: debe iniciar sesion para consultar el historial.",
+				)
 				continue
 			}
 
-			fmt.Print("Ingrese el ID del usuario para consultar el historial: ")
+			fmt.Print(
+				"Ingrese el ID del usuario para consultar el historial: ",
+			)
 
 			otroUsuarioID, err := leerNumero(lector)
 
 			if err != nil || otroUsuarioID <= 0 {
-				fmt.Println("Error: ingrese un ID numerico valido.")
+				fmt.Println(
+					"Error: ingrese un ID numerico valido.",
+				)
 				continue
 			}
 
 			if otroUsuarioID == cliente.usuarioID {
-				fmt.Println("Error: debe seleccionar otro usuario.")
+				fmt.Println(
+					"Error: debe seleccionar otro usuario.",
+				)
 				continue
 			}
 
-			if err := cliente.ConsultarHistorial(otroUsuarioID); err != nil {
+			if err := cliente.ConsultarHistorial(
+				otroUsuarioID,
+			); err != nil {
 				fmt.Println("Error:", err)
 			}
 
@@ -198,7 +228,9 @@ func main() {
 
 				if err := cliente.CerrarSesion(); err != nil {
 					fmt.Println("Error al cerrar sesion:", err)
-					fmt.Println("No se pudo confirmar el cierre en el servidor.")
+					fmt.Println(
+						"No se pudo confirmar el cierre en el servidor.",
+					)
 					continue
 				}
 			}
