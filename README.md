@@ -460,3 +460,13 @@ https://github.com/ashweeps/connecta-chat-empresarial
 Proyecto académico desarrollado para la Universidad Internacional del Ecuador.
 
 2026 — CONNECTA.
+
+
+
+## 20. Licencia y atribuciones
+
+- [Licencia MIT](LICENSE)
+- [Créditos y atribuciones](CREDITS.md)
+- [Declaración de uso de inteligencia artificial](AI_USAGE.md)
+
+El proyecto CONNECTA se distribuye bajo la licencia MIT.

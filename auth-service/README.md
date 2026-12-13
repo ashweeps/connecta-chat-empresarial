@@ -121,4 +121,3 @@ Si ambos componentes se despliegan en máquinas diferentes, deberá implementars
 - [Aplicación Go](../app-go/README.md)
 
 Universidad Internacional del Ecuador — Proyecto Integrador 2026.
-
