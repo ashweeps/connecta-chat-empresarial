@@ -60,7 +60,12 @@ func main() {
 	)
 
 	if servidor == "" {
-		servidor = "http://localhost:8080"
+		servidor = "https://localhost:8080"
+	}
+
+	if !strings.HasPrefix(servidor, "https://") {
+		fmt.Println("Error: CONNECTA requiere una conexion HTTPS.")
+		return
 	}
 
 	cliente, err := NuevoCliente(servidor)

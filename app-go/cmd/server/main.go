@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -45,7 +46,7 @@ func mostrarBienvenida(ip string, puerto string) {
 	fmt.Println(verde + "[OK] Servidor iniciado correctamente" + blanco)
 	fmt.Println("[INFO] Direccion IP:", ip)
 	fmt.Println("[INFO] Puerto:", puerto)
-	fmt.Println("[INFO] Protocolo: HTTP")
+	fmt.Println("[INFO] Protocolo: HTTPS")
 	fmt.Println("[INFO] Estado: ACTIVO")
 	fmt.Println("[INFO] Inicio:", time.Now().Format("02/01/2006 - 15:04:05"))
 	fmt.Println(verde + "[OK] Modulo de metricas habilitado" + blanco)
@@ -77,9 +78,21 @@ func verificarServidor(estado EstadoServidor) http.HandlerFunc {
 
 func main() {
 
-	// Configurar IP y puerto.
 	ip := flag.String("ip", "127.0.0.1", "IP del servidor")
 	puerto := flag.String("puerto", "8080", "Puerto del servidor")
+
+	certificado := flag.String(
+		"cert",
+		"certs/server.crt",
+		"Ruta del certificado TLS",
+	)
+
+	clave := flag.String(
+		"key",
+		"certs/server.key",
+		"Ruta de la clave privada TLS",
+	)
+
 	flag.Parse()
 
 	// Datos del estado del servidor.
@@ -87,7 +100,7 @@ func main() {
 		Estado:    "activo",
 		Sistema:   "CONNECTA Chat Empresarial",
 		Mensaje:   "Servidor funcionando correctamente",
-		Protocolo: "HTTP",
+		Protocolo: "HTTPS",
 		IP:        *ip,
 		Puerto:    *puerto,
 		Inicio:    time.Now().Format("02/01/2006 - 15:04:05"),
@@ -217,12 +230,22 @@ func main() {
 		Addr:              direccion,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 * 1024,
+
+		TLSConfig: &tls.Config{
+			MinVersion: tls.VersionTLS12,
+		},
 	}
 
-	// Ejecutar servidor y controlar errores.
-	if err := servidor.ListenAndServe(); err != nil {
-		log.Println(
-			rojo+"[ERROR] No se pudo iniciar el servidor:"+blanco,
+	if err := servidor.ListenAndServeTLS(
+		*certificado,
+		*clave,
+	); err != nil {
+		log.Fatalf(
+			"[ERROR] No se pudo iniciar el servidor HTTPS: %v",
 			err,
 		)
 	}

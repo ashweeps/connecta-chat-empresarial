@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -22,13 +25,56 @@ func NuevoCliente(servidor string) (*Cliente, error) {
 	servidor = strings.TrimRight(strings.TrimSpace(servidor), "/")
 
 	if servidor == "" {
-		return nil, errors.New("la direccion del servidor es obligatoria")
+		return nil, errors.New(
+			"la direccion del servidor es obligatoria",
+		)
+	}
+
+	transporte := http.DefaultTransport.(*http.Transport).Clone()
+
+	if strings.HasPrefix(servidor, "https://") {
+
+		rutaCertificado := strings.TrimSpace(
+			os.Getenv("CONNECTA_CA_CERT"),
+		)
+
+		if rutaCertificado == "" {
+			rutaCertificado = "certs/server.crt"
+		}
+
+		certificado, err := os.ReadFile(rutaCertificado)
+		if err != nil {
+			return nil, fmt.Errorf(
+				"no se pudo leer el certificado TLS: %w",
+				err,
+			)
+		}
+
+		certificados := x509.NewCertPool()
+
+		if !certificados.AppendCertsFromPEM(certificado) {
+			return nil, errors.New(
+				"el certificado TLS no es valido",
+			)
+		}
+
+		transporte.TLSClientConfig = &tls.Config{
+			RootCAs:    certificados,
+			MinVersion: tls.VersionTLS12,
+		}
 	}
 
 	cliente := &Cliente{
 		servidor: servidor,
 		http: &http.Client{
-			Timeout: 10 * time.Second,
+			Timeout:   10 * time.Second,
+			Transport: transporte,
+			CheckRedirect: func(
+				req *http.Request,
+				via []*http.Request,
+			) error {
+				return http.ErrUseLastResponse
+			},
 		},
 	}
 

@@ -20,3 +20,8 @@ venv/
 Thumbs.db
 # Archivos de almacenamiento local
 app-go/data/
+
+# Certificados y claves privadas de laboratorio
+app-go/certs/
+*.key
+*.pem
