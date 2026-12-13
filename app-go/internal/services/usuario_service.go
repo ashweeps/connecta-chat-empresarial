@@ -7,10 +7,19 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ashweeps/connecta-chat-empresarial/app-go/internal/models"
 	"github.com/ashweeps/connecta-chat-empresarial/app-go/internal/storage"
 )
+
+const duracionSesion = 30 * time.Minute
+
+// Sesion representa una sesion autenticada temporal.
+type Sesion struct {
+	usuarioID int
+	expiraEn  time.Time
+}
 
 // UsuarioService administra los usuarios de CONNECTA.
 type UsuarioService struct {
@@ -21,7 +30,7 @@ type UsuarioService struct {
 	autenticador Autenticador
 
 	// Tokens de las sesiones autenticadas.
-	sesiones map[string]int
+	sesiones map[string]Sesion
 }
 
 // NewUsuarioService crea el servicio de usuarios
@@ -45,7 +54,7 @@ func NewUsuarioServiceConAutenticador(
 	return &UsuarioService{
 		usuarios:     make(map[int]*models.Usuario),
 		siguiente:    1,
-		sesiones:     make(map[string]int),
+		sesiones:     make(map[string]Sesion),
 		autenticador: autenticador,
 	}
 }
@@ -170,7 +179,18 @@ func (s *UsuarioService) IniciarSesion(
 	}
 
 	if usuario.EstaActivo() {
-		return nil, ErrSesionActiva
+		for token, sesion := range s.sesiones {
+			if sesion.usuarioID == id &&
+				!time.Now().Before(sesion.expiraEn) {
+
+				delete(s.sesiones, token)
+				usuario.CerrarSesion()
+			}
+		}
+
+		if usuario.EstaActivo() {
+			return nil, ErrSesionActiva
+		}
 	}
 
 	usuario.IniciarSesion()
@@ -178,7 +198,7 @@ func (s *UsuarioService) IniciarSesion(
 	return usuario, nil
 }
 
-// CrearToken genera un token seguro para un usuario autenticado.
+// CrearToken genera un token seguro con fecha de expiracion.
 func (s *UsuarioService) CrearToken(id int) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -194,21 +214,33 @@ func (s *UsuarioService) CrearToken(id int) (string, error) {
 	datos := make([]byte, 32)
 
 	if _, err := rand.Read(datos); err != nil {
-		return "", errors.New("no se pudo generar el token")
+		return "", errors.New(
+			"no se pudo generar el token",
+		)
 	}
 
 	token := hex.EncodeToString(datos)
 
 	if s.sesiones == nil {
-		s.sesiones = make(map[string]int)
+		s.sesiones = make(map[string]Sesion)
 	}
 
-	s.sesiones[token] = id
+	// Mantener un solo token por usuario.
+	for tokenAnterior, sesion := range s.sesiones {
+		if sesion.usuarioID == id {
+			delete(s.sesiones, tokenAnterior)
+		}
+	}
+
+	s.sesiones[token] = Sesion{
+		usuarioID: id,
+		expiraEn:  time.Now().Add(duracionSesion),
+	}
 
 	return token, nil
 }
 
-// ValidarToken identifica al usuario de una sesion.
+// ValidarToken comprueba la identidad y vigencia de la sesion.
 func (s *UsuarioService) ValidarToken(token string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -217,19 +249,27 @@ func (s *UsuarioService) ValidarToken(token string) (int, error) {
 		return 0, errors.New("token no proporcionado")
 	}
 
-	id, existe := s.sesiones[token]
+	sesion, existe := s.sesiones[token]
 
 	if !existe {
 		return 0, errors.New("token invalido")
 	}
 
-	usuario, existe := s.usuarios[id]
+	usuario, existe := s.usuarios[sesion.usuarioID]
 
 	if !existe || !usuario.EstaActivo() {
+		delete(s.sesiones, token)
 		return 0, errors.New("sesion no activa")
 	}
 
-	return id, nil
+	if !time.Now().Before(sesion.expiraEn) {
+		delete(s.sesiones, token)
+		usuario.CerrarSesion()
+
+		return 0, errors.New("sesion expirada")
+	}
+
+	return sesion.usuarioID, nil
 }
 
 // CerrarSesion finaliza la sesion de un usuario registrado.
@@ -251,8 +291,8 @@ func (s *UsuarioService) CerrarSesion(id int) (*models.Usuario, error) {
 
 	usuario.CerrarSesion()
 
-	for token, usuarioID := range s.sesiones {
-		if usuarioID == id {
+	for token, sesion := range s.sesiones {
+		if sesion.usuarioID == id {
 			delete(s.sesiones, token)
 		}
 	}

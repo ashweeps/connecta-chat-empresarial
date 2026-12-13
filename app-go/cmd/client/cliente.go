@@ -86,7 +86,8 @@ func (c *Cliente) crearSolicitud(
 	return solicitud, nil
 }
 
-// ejecutarSolicitud envia una solicitud al servidor.
+// ejecutarSolicitud envia una solicitud al servidor
+// y gestiona las sesiones invalidas o expiradas.
 func (c *Cliente) ejecutarSolicitud(
 	metodo string,
 	ruta string,
@@ -107,6 +108,19 @@ func (c *Cliente) ejecutarSolicitud(
 	respuesta, err := c.http.Do(solicitud)
 	if err != nil {
 		return nil, fmt.Errorf("error de conexion: %w", err)
+	}
+
+	// Limpiar la sesion local cuando el servidor
+	// rechaza un token invalido o expirado.
+	if autenticada && respuesta.StatusCode == http.StatusUnauthorized {
+		respuesta.Body.Close()
+
+		c.usuarioID = 0
+		c.token = ""
+
+		return nil, errors.New(
+			"sesion invalida o expirada. Inicie sesion nuevamente",
+		)
 	}
 
 	return respuesta, nil

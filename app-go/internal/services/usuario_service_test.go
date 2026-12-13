@@ -1,6 +1,9 @@
 package services
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // Comprobar que se puede registrar un usuario.
 func TestRegistrarUsuario(t *testing.T) {
@@ -244,5 +247,150 @@ func TestCerrarSesionInvalidaToken(t *testing.T) {
 
 	if err == nil {
 		t.Error("El token sigue siendo valido despues de cerrar sesion")
+	}
+}
+
+// Comprobar que un token vigente permita el acceso.
+func TestTokenVigente(t *testing.T) {
+	servicio := NuevoServicioPrueba()
+
+	_, err := servicio.RegistrarUsuario(
+		"Usuario Prueba", "ClavePrueba123!",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = servicio.IniciarSesion(1, "ClavePrueba123!")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	token, err := servicio.CrearToken(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	id, err := servicio.ValidarToken(token)
+	if err != nil {
+		t.Fatal("El token vigente fue rechazado:", err)
+	}
+
+	if id != 1 {
+		t.Error("El token pertenece a un usuario incorrecto")
+	}
+}
+
+// Comprobar que un token expirado sea rechazado.
+func TestTokenExpirado(t *testing.T) {
+	servicio := NuevoServicioPrueba()
+
+	_, err := servicio.RegistrarUsuario(
+		"Usuario Prueba", "ClavePrueba123!",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = servicio.IniciarSesion(1, "ClavePrueba123!")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	token, err := servicio.CrearToken(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Simular una sesion expirada.
+	servicio.mu.Lock()
+
+	sesion := servicio.sesiones[token]
+	sesion.expiraEn = time.Now().Add(-time.Minute)
+	servicio.sesiones[token] = sesion
+
+	servicio.mu.Unlock()
+
+	_, err = servicio.ValidarToken(token)
+
+	if err == nil {
+		t.Fatal("Se permitio utilizar un token expirado")
+	}
+
+	servicio.mu.Lock()
+	_, existe := servicio.sesiones[token]
+	servicio.mu.Unlock()
+
+	if existe {
+		t.Error("El token expirado no fue eliminado")
+	}
+
+	usuario, err := servicio.BuscarUsuario(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if usuario.EstaActivo() {
+		t.Error("El usuario mantiene una sesion expirada activa")
+	}
+}
+
+// Comprobar que el usuario pueda iniciar sesion nuevamente.
+func TestReinicioSesionTrasExpiracion(t *testing.T) {
+	servicio := NuevoServicioPrueba()
+
+	_, err := servicio.RegistrarUsuario(
+		"Usuario Prueba", "ClavePrueba123!",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = servicio.IniciarSesion(1, "ClavePrueba123!")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tokenAnterior, err := servicio.CrearToken(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Simular la expiracion de la sesion anterior.
+	servicio.mu.Lock()
+
+	sesion := servicio.sesiones[tokenAnterior]
+	sesion.expiraEn = time.Now().Add(-time.Minute)
+	servicio.sesiones[tokenAnterior] = sesion
+
+	servicio.mu.Unlock()
+
+	// Iniciar sesion sin validar previamente el token expirado.
+	_, err = servicio.IniciarSesion(1, "ClavePrueba123!")
+	if err != nil {
+		t.Fatal("No se pudo iniciar una nueva sesion:", err)
+	}
+
+	tokenNuevo, err := servicio.CrearToken(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if tokenNuevo == tokenAnterior {
+		t.Fatal("Se reutilizo el token anterior")
+	}
+
+	_, err = servicio.ValidarToken(tokenAnterior)
+	if err == nil {
+		t.Error("El token anterior sigue siendo valido")
+	}
+
+	id, err := servicio.ValidarToken(tokenNuevo)
+	if err != nil {
+		t.Fatal("El nuevo token no es valido:", err)
+	}
+
+	if id != 1 {
+		t.Error("El nuevo token pertenece a otro usuario")
 	}
 }

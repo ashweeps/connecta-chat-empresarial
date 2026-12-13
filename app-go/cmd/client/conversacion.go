@@ -94,6 +94,13 @@ func (c *Conversacion) Ejecutar(lector *bufio.Reader) error {
 	}
 
 	for {
+		// Verificar que la sesion local continue activa.
+		if err := c.validarSesion(); err != nil {
+			return errors.New(
+				"sesion invalida o expirada. Inicie sesion nuevamente",
+			)
+		}
+
 		fmt.Println("\n================================")
 		fmt.Println("      CONNECTA - CONVERSACION")
 		fmt.Println("================================")
@@ -122,16 +129,31 @@ func (c *Conversacion) Ejecutar(lector *bufio.Reader) error {
 			contenido := leerTexto(lector)
 
 			if err := c.Enviar(contenido); err != nil {
+
+				if c.validarSesion() != nil {
+					return err
+				}
+
 				fmt.Println("Error:", err)
 				continue
 			}
 
 			if err := c.MostrarHistorial(); err != nil {
+
+				if c.validarSesion() != nil {
+					return err
+				}
+
 				fmt.Println("Error al actualizar historial:", err)
 			}
 
 		case 2:
 			if err := c.MostrarHistorial(); err != nil {
+
+				if c.validarSesion() != nil {
+					return err
+				}
+
 				fmt.Println("Error:", err)
 			}
 
