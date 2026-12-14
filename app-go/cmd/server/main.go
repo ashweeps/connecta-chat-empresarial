@@ -36,6 +36,7 @@ type EstadoServidor struct {
 
 // Mostrar la bienvenida del servidor.
 func mostrarBienvenida(ip string, puerto string) {
+
 	fmt.Println(azul)
 	fmt.Println("=======================================")
 	fmt.Println("           C O N N E C T A")
@@ -49,25 +50,44 @@ func mostrarBienvenida(ip string, puerto string) {
 	fmt.Println("[INFO] Protocolo: HTTPS")
 	fmt.Println("[INFO] Estado: ACTIVO")
 	fmt.Println("[INFO] Inicio:", time.Now().Format("02/01/2006 - 15:04:05"))
+
 	fmt.Println(verde + "[OK] Modulo de metricas habilitado" + blanco)
 	fmt.Println("[INFO] Archivo: data/metricas.json")
+
+	fmt.Println(verde + "[OK] Interfaz grafica habilitada" + blanco)
+	fmt.Printf("[INFO] Interfaz web: https://%s:%s/web/index.html\n", ip, puerto)
+
 	fmt.Println(azul + "---------------------------------------" + blanco)
 	fmt.Println(amarillo + "[ESPERANDO] Conexiones de usuarios..." + blanco)
 }
 
 // Verificar que el servidor esta funcionando.
 func verificarServidor(estado EstadoServidor) http.HandlerFunc {
+
 	return func(w http.ResponseWriter, r *http.Request) {
+
 		if r.Method != http.MethodGet {
-			http.Error(w, "Metodo no permitido", http.StatusMethodNotAllowed)
+			http.Error(
+				w,
+				"Metodo no permitido",
+				http.StatusMethodNotAllowed,
+			)
 			return
 		}
 
-		fmt.Println(verde + "[INFO] Estado del servidor consultado" + blanco)
+		fmt.Println(
+			verde + "[INFO] Estado del servidor consultado" + blanco,
+		)
 
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set(
+			"Content-Type",
+			"application/json; charset=utf-8",
+		)
+
+		w.Header().Set("Cache-Control", "no-store")
 
 		if err := json.NewEncoder(w).Encode(estado); err != nil {
+
 			log.Println(
 				rojo+"[ERROR] No se pudo enviar la respuesta:"+blanco,
 				err,
@@ -76,10 +96,148 @@ func verificarServidor(estado EstadoServidor) http.HandlerFunc {
 	}
 }
 
+// Registrar las rutas de la interfaz grafica.
+func registrarInterfazWeb(mux *http.ServeMux) {
+
+	// Unicamente se permite acceder a los archivos publicos
+	// necesarios para la interfaz grafica.
+
+	archivosPublicos := map[string]string{
+		"/web/index.html":     "web/index.html",
+		"/web/chat.html":      "web/chat.html",
+		"/web/css/styles.css": "web/css/styles.css",
+		"/web/js/auth.js":     "web/js/auth.js",
+		"/web/js/chat.js":     "web/js/chat.js",
+	}
+
+	mux.HandleFunc("/web/", func(w http.ResponseWriter, r *http.Request) {
+
+		if r.Method != http.MethodGet &&
+			r.Method != http.MethodHead {
+
+			w.Header().Set("Allow", "GET, HEAD")
+
+			http.Error(
+				w,
+				"Metodo no permitido",
+				http.StatusMethodNotAllowed,
+			)
+
+			return
+		}
+
+		if r.URL.Path == "/web/" {
+
+			http.Redirect(
+				w,
+				r,
+				"/web/index.html",
+				http.StatusFound,
+			)
+
+			return
+		}
+
+		archivo, permitido := archivosPublicos[r.URL.Path]
+
+		if !permitido {
+
+			http.NotFound(w, r)
+
+			return
+		}
+
+		w.Header().Set(
+			"Cache-Control",
+			"no-store",
+		)
+
+		http.ServeFile(w, r, archivo)
+	})
+
+	// Redireccionar la ruta principal a la pantalla de acceso.
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+
+		if r.URL.Path != "/" {
+
+			http.NotFound(w, r)
+
+			return
+		}
+
+		if r.Method != http.MethodGet &&
+			r.Method != http.MethodHead {
+
+			w.Header().Set("Allow", "GET, HEAD")
+
+			http.Error(
+				w,
+				"Metodo no permitido",
+				http.StatusMethodNotAllowed,
+			)
+
+			return
+		}
+
+		http.Redirect(
+			w,
+			r,
+			"/web/index.html",
+			http.StatusFound,
+		)
+	})
+}
+
+// Aplicar encabezados de seguridad a las respuestas HTTP.
+func encabezadosSeguridad(siguiente http.Handler) http.Handler {
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+
+		w.Header().Set(
+			"X-Content-Type-Options",
+			"nosniff",
+		)
+
+		w.Header().Set(
+			"X-Frame-Options",
+			"DENY",
+		)
+
+		w.Header().Set(
+			"Referrer-Policy",
+			"no-referrer",
+		)
+
+		w.Header().Set(
+			"Content-Security-Policy",
+			"default-src 'self'; "+
+				"script-src 'self'; "+
+				"style-src 'self'; "+
+				"img-src 'self'; "+
+				"connect-src 'self'; "+
+				"object-src 'none'; "+
+				"frame-ancestors 'none'; "+
+				"base-uri 'none'; "+
+				"form-action 'self'",
+		)
+
+		siguiente.ServeHTTP(w, r)
+	})
+}
+
 func main() {
 
-	ip := flag.String("ip", "127.0.0.1", "IP del servidor")
-	puerto := flag.String("puerto", "8080", "Puerto del servidor")
+	ip := flag.String(
+		"ip",
+		"127.0.0.1",
+		"IP del servidor",
+	)
+
+	puerto := flag.String(
+		"puerto",
+		"8080",
+		"Puerto del servidor",
+	)
 
 	certificado := flag.String(
 		"cert",
@@ -112,11 +270,17 @@ func main() {
 	)
 
 	if err != nil {
-		log.Fatalf("Error al recuperar usuarios: %v", err)
+
+		log.Fatalf(
+			"Error al recuperar usuarios: %v",
+			err,
+		)
 	}
 
 	// Crear el controlador de usuarios.
-	usuarioHandler := handlers.NewUsuarioHandler(usuarioService)
+	usuarioHandler := handlers.NewUsuarioHandler(
+		usuarioService,
+	)
 
 	// Servicio de mensajeria con almacenamiento JSON.
 	chatService, err := services.NewChatServiceConArchivo(
@@ -125,7 +289,11 @@ func main() {
 	)
 
 	if err != nil {
-		log.Fatalf("Error al recuperar mensajes: %v", err)
+
+		log.Fatalf(
+			"Error al recuperar mensajes: %v",
+			err,
+		)
 	}
 
 	// Crear el controlador de mensajeria.
@@ -140,7 +308,11 @@ func main() {
 	)
 
 	if err != nil {
-		log.Fatalf("Error al recuperar metricas: %v", err)
+
+		log.Fatalf(
+			"Error al recuperar metricas: %v",
+			err,
+		)
 	}
 
 	// Crear el middleware de metricas.
@@ -152,7 +324,10 @@ func main() {
 	mux := http.NewServeMux()
 
 	// Ruta para comprobar el estado del servidor.
-	mux.HandleFunc("/salud", verificarServidor(estado))
+	mux.HandleFunc(
+		"/salud",
+		verificarServidor(estado),
+	)
 
 	// Rutas de usuarios.
 	mux.HandleFunc(
@@ -221,14 +396,18 @@ func main() {
 		),
 	)
 
+	// Registrar la interfaz grafica.
+	registrarInterfazWeb(mux)
+
 	// Iniciar servidor.
 	direccion := *ip + ":" + *puerto
 
 	mostrarBienvenida(*ip, *puerto)
 
 	servidor := &http.Server{
+
 		Addr:              direccion,
-		Handler:           mux,
+		Handler:           encabezadosSeguridad(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -244,6 +423,7 @@ func main() {
 		*certificado,
 		*clave,
 	); err != nil {
+
 		log.Fatalf(
 			"[ERROR] No se pudo iniciar el servidor HTTPS: %v",
 			err,

@@ -1,0 +1,271 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="CONNECTA - Sistema de Chat Empresarial Distribuido">
+
+    <title>CONNECTA | Inicio de sesión</title>
+
+    <link rel="stylesheet" href="/web/css/styles.css">
+    <script src="/web/js/auth.js" defer></script>
+</head>
+
+<body class="auth-page">
+
+    <main class="auth-container">
+
+        <section class="brand-panel">
+
+            <div class="brand-logo">
+                <span class="logo-icon">C</span>
+                <span>CONNECTA</span>
+            </div>
+
+            <div class="brand-content">
+
+                <span class="brand-tag">
+                    COMUNICACIÓN EMPRESARIAL
+                </span>
+
+                <h1>
+                    Conectamos personas,
+                    acercamos sedes.
+                </h1>
+
+                <p>
+                    Una plataforma de comunicación interna
+                    diseñada para conectar equipos de trabajo
+                    de forma segura y organizada.
+                </p>
+
+                <div class="features">
+
+                    <div class="feature">
+                        <span class="feature-icon">01</span>
+                        <div>
+                            <h3>Comunicación segura</h3>
+                            <p>Protección mediante HTTPS y TLS.</p>
+                        </div>
+                    </div>
+
+                    <div class="feature">
+                        <span class="feature-icon">02</span>
+                        <div>
+                            <h3>Colaboración empresarial</h3>
+                            <p>Comunicación entre sedes autorizadas.</p>
+                        </div>
+                    </div>
+
+                    <div class="feature">
+                        <span class="feature-icon">03</span>
+                        <div>
+                            <h3>Historial de conversaciones</h3>
+                            <p>Consulta tus mensajes anteriores.</p>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <footer class="brand-footer">
+                Proyecto Integrador | UIDE 2026
+            </footer>
+
+        </section>
+
+        <section class="auth-panel">
+
+            <div class="auth-card">
+
+                <div class="connection-status">
+                    <span id="status-dot" class="status-dot"></span>
+                    <span id="server-status" role="status">
+                        Verificando servidor...
+                    </span>
+                </div>
+
+                <!-- INICIO DE SESION -->
+
+                <div id="login-section">
+
+                    <h2>Bienvenido a CONNECTA</h2>
+
+                    <p class="auth-description">
+                        Inicia sesión para acceder a tus conversaciones.
+                    </p>
+
+                    <form id="login-form">
+
+                        <div class="form-group">
+
+                            <label for="login-id">
+                                ID de usuario
+                            </label>
+
+                            <input
+                                type="number"
+                                id="login-id"
+                                placeholder="Ingresa tu identificador"
+                                min="1"
+                                step="1"
+                                autocomplete="username"
+                                required
+                            >
+
+                        </div>
+
+                        <div class="form-group">
+
+                            <label for="login-password">
+                                Contraseña
+                            </label>
+
+                            <input
+                                type="password"
+                                id="login-password"
+                                placeholder="Ingresa tu contraseña"
+                                autocomplete="current-password"
+                                required
+                            >
+
+                        </div>
+
+                        <button
+                            type="submit"
+                            id="login-button"
+                            class="btn-primary"
+                        >
+                            Iniciar sesión
+                        </button>
+
+                    </form>
+
+                    <p class="auth-switch">
+                        ¿Todavía no tienes una cuenta?
+
+                        <button
+                            type="button"
+                            id="show-register"
+                            class="btn-link"
+                        >
+                            Regístrate
+                        </button>
+                    </p>
+
+                </div>
+
+                <!-- REGISTRO DE USUARIOS -->
+
+                <div id="register-section" hidden>
+
+                    <h2>Crear una cuenta</h2>
+
+                    <p class="auth-description">
+                        Regístrate para comenzar a utilizar CONNECTA.
+                    </p>
+
+                    <form id="register-form">
+
+                        <div class="form-group">
+
+                            <label for="register-name">
+                                Nombre de usuario
+                            </label>
+
+                            <input
+                                type="text"
+                                id="register-name"
+                                placeholder="Ingresa tu nombre"
+                                autocomplete="name"
+                                required
+                            >
+
+                        </div>
+
+                        <div class="form-group">
+
+                            <label for="register-password">
+                                Contraseña
+                            </label>
+
+                            <input
+                                type="password"
+                                id="register-password"
+                                placeholder="Mínimo 12 caracteres"
+                                minlength="12"
+                                autocomplete="new-password"
+                                required
+                            >
+
+                        </div>
+
+                        <div class="form-group">
+
+                            <label for="register-confirm">
+                                Confirmar contraseña
+                            </label>
+
+                            <input
+                                type="password"
+                                id="register-confirm"
+                                placeholder="Repite tu contraseña"
+                                minlength="12"
+                                autocomplete="new-password"
+                                required
+                            >
+
+                        </div>
+
+                        <button
+                            type="submit"
+                            id="register-button"
+                            class="btn-primary"
+                        >
+                            Crear cuenta
+                        </button>
+
+                    </form>
+
+                    <p class="auth-switch">
+                        ¿Ya tienes una cuenta?
+
+                        <button
+                            type="button"
+                            id="show-login"
+                            class="btn-link"
+                        >
+                            Inicia sesión
+                        </button>
+                    </p>
+
+                </div>
+
+                <!-- MENSAJES DEL SISTEMA -->
+
+                <div
+                    id="auth-message"
+                    class="message-box"
+                    role="status"
+                    aria-live="polite"
+                    hidden
+                ></div>
+
+                <div class="security-footer">
+                    Comunicación protegida mediante HTTPS
+                </div>
+
+            </div>
+
+            <footer class="auth-footer">
+                CONNECTA | Sistema de Chat Empresarial Distribuido
+            </footer>
+
+        </section>
+
+    </main>
+
+</body>
+</html>
