@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/ashweeps/connecta-chat-empresarial/app-go/internal/handlers"
@@ -152,7 +153,33 @@ func registrarInterfazWeb(mux *http.ServeMux) {
 			"no-store",
 		)
 
-		http.ServeFile(w, r, archivo)
+		contenido, err := os.Open(archivo)
+
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		defer contenido.Close()
+
+		informacion, err := contenido.Stat()
+
+		if err != nil {
+			http.Error(
+				w,
+				"No se pudo cargar el archivo",
+				http.StatusInternalServerError,
+			)
+			return
+		}
+
+		http.ServeContent(
+			w,
+			r,
+			informacion.Name(),
+			informacion.ModTime(),
+			contenido,
+		)
 	})
 
 	// Redireccionar la ruta principal a la pantalla de acceso.
