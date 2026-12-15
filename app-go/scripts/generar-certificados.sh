@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 
 set -euo pipefail
@@ -8,36 +9,77 @@ echo "======================================"
 echo " CONNECTA - Generacion de certificados"
 echo "======================================"
 
+# Configuracion del certificado.
+
+IP_SERVIDOR="${1:-127.0.0.1}"
+DIRECTORIO_CERTS="${2:-certs}"
+
+# Verificar dependencias.
+
 if ! command -v openssl >/dev/null 2>&1; then
     echo "Error: OpenSSL no esta instalado."
     exit 1
 fi
 
-mkdir -p certs
-chmod 700 certs
+# Preparar directorio.
 
-if [ -e certs/server.crt ] || [ -e certs/server.key ]; then
+mkdir -p "$DIRECTORIO_CERTS"
+
+chmod 700 "$DIRECTORIO_CERTS"
+
+CERTIFICADO="$DIRECTORIO_CERTS/server.crt"
+CLAVE_PRIVADA="$DIRECTORIO_CERTS/server.key"
+
+# Evitar sobrescribir certificados existentes.
+
+if [ -e "$CERTIFICADO" ] || [ -e "$CLAVE_PRIVADA" ]; then
     echo "Ya existen archivos de certificados."
     echo "No se sobrescribiran los archivos existentes."
     exit 1
 fi
 
+# Configurar nombres y direcciones autorizadas.
+
+SAN="DNS:localhost,IP:127.0.0.1"
+
+if [ "$IP_SERVIDOR" != "127.0.0.1" ]; then
+    SAN="$SAN,IP:$IP_SERVIDOR"
+fi
+
+echo ""
+echo "IP del servidor: $IP_SERVIDOR"
+echo "Directorio: $DIRECTORIO_CERTS"
+echo ""
+
 umask 077
+
+# Generar certificado TLS.
 
 openssl req -x509 -newkey rsa:2048 -sha256 \
     -days 365 -nodes \
-    -keyout certs/server.key \
-    -out certs/server.crt \
+    -keyout "$CLAVE_PRIVADA" \
+    -out "$CERTIFICADO" \
     -subj "/CN=CONNECTA" \
-    -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+    -addext "subjectAltName=$SAN" \
     -addext "extendedKeyUsage=serverAuth"
 
-chmod 600 certs/server.key
-chmod 644 certs/server.crt
+# Proteger los archivos generados.
+
+chmod 600 "$CLAVE_PRIVADA"
+chmod 644 "$CERTIFICADO"
 
 echo ""
 echo "Certificados generados correctamente."
-echo "Certificado publico: certs/server.crt"
-echo "Clave privada: certs/server.key"
+echo "Certificado publico: $CERTIFICADO"
+echo "Clave privada: $CLAVE_PRIVADA"
+
+echo ""
+echo "Direcciones autorizadas:"
+
+openssl x509 \
+    -in "$CERTIFICADO" \
+    -noout \
+    -ext subjectAltName
+
 echo ""
 echo "No compartir ni publicar la clave privada."

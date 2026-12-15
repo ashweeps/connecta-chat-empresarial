@@ -25,3 +25,6 @@ app-go/data/
 app-go/certs/
 *.key
 *.pem
+
+# Paquetes de distribucion de CONNECTA
+app-go/dist/
